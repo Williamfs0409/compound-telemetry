@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QUANT ENGINE v2.4 — Simulasi Trading Compounding vs Fixed Risk</title>
+  <meta name="description" content="Simulator trading kuantitatif interaktif untuk membandingkan Compounding vs Fixed Risk lengkap dengan potongan biaya komisi, rasio RR di bawah 1, breakeven win rate, dan tabel proyeksi." />
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="hud-shell">
+    <!-- Top Futuristic HUD Menu Bar -->
+    <header class="hud-topbar" role="banner">
+      <div class="topbar-left">
+        <div class="brand-mark">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span class="brand-title">QUANT ENGINE</span>
+          <span class="brand-ver">v2.4</span>
+        </div>
+
+        <div class="status-cluster" aria-label="Status sistem">
+          <div class="status-item">
+            <span class="led led-green" aria-hidden="true"></span>
+            <span>SYS:ONLINE</span>
+          </div>
+          <div class="status-item">
+            <span class="led led-cyan" aria-hidden="true"></span>
+            <span>60FPS ENGINE</span>
+          </div>
+          <div class="status-item" id="feeStatusChip">
+            <span class="led led-amber" id="feeLed" aria-hidden="true"></span>
+            <span id="feeStatusText">FEE:ACTIVE</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="nav-tabs" role="tablist" aria-label="Mode tampilan">
+          <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="chart">
+            Simulasi Grafik
+          </button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="table">
+            Tabel Proyeksi
+          </button>
+        </div>
+
+        <div class="hud-controls-mini">
+          <button type="button" class="ghost-toggle active" id="toggleGhostBtn" title="Tampilkan atau sembunyikan kurva tanpa biaya (Ghost Line)">
+            <span class="toggle-indicator" aria-hidden="true"></span>
+            <span>Ghost Line</span>
+          </button>
+          <button type="button" class="reset-btn" id="resetBtn" title="Kembalikan parameter ke default">
+            Reset
+          </button>
+        </div>
+
+        <div class="clock-readout" aria-label="Waktu WIB">
+          <span class="clock-time" id="liveClock">--:--:--</span>
+          <span class="clock-zone">WIB</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Telemetry Summary Cards -->
+    <section class="telemetry-grid" aria-label="Ringkasan hasil simulasi">
+      <article class="metric-card">
+        <div class="metric-header">
+          <span class="metric-label">MODAL AWAL</span>
+          <span class="metric-tag" id="riskPerTradeBadge">Risk $0.48</span>
+        </div>
+        <div class="metric-value" id="valInitial">$12.00</div>
+        <div class="metric-sub" id="subInitial">Basis 100 trade · WR 25%</div>
+      </article>
+
+      <article class="metric-card accent-cyan">
+        <div class="metric-header">
+          <span class="metric-label">SALDO AKHIR (COMPOUNDING)</span>
+          <span class="metric-tag" id="compRoiBadge">+0%</span>
+        </div>
+        <div class="metric-value value-cyan" id="valCompounding">$0.00</div>
+        <div class="metric-sub" id="subCompounding">Tanpa biaya: $0.00</div>
+      </article>
+
+      <article class="metric-card accent-emerald">
+        <div class="metric-header">
+          <span class="metric-label">SALDO AKHIR (FIXED RISK)</span>
+          <span class="metric-tag" id="fixedRoiBadge">+0%</span>
+        </div>
+        <div class="metric-value value-emerald" id="valFixed">$0.00</div>
+        <div class="metric-sub" id="subFixed">Tanpa biaya: $0.00</div>
+      </article>
+
+      <article class="metric-card" id="expectancyCard">
+        <div class="metric-header">
+          <span class="metric-label">EXPECTANCY &amp; BREAKEVEN</span>
+          <span class="expectancy-badge" id="expectancyBadge">POSITIF</span>
+        </div>
+        <div class="metric-value" id="valExpectancy">+0.00%</div>
+        <div class="metric-sub" id="subExpectancy">Breakeven WR: 0.0%</div>
+      </article>
+    </section>
+
+    <!-- Main Workspace Area -->
+    <main class="workspace-panel">
+      <!-- Tab 1: Fixed-Frame Interactive Canvas Chart -->
+      <section class="view-section active" id="viewChart" role="tabpanel">
+        <div class="chart-header">
+          <div class="chart-title-group">
+            <h1 class="chart-title">Kurva Pertumbuhan Saldo ($)</h1>
+            <span class="chart-meta" id="chartMeta">Bingkai XY terkunci · Interpolasi 60fps</span>
+          </div>
+
+          <div class="chart-legend" aria-label="Legenda grafik">
+            <div class="legend-item">
+              <span class="swatch swatch-cyan"></span>
+              <span id="legendComp">Compounding (Net)</span>
+            </div>
+            <div class="legend-item">
+              <span class="swatch swatch-emerald"></span>
+              <span id="legendFixed">Fixed Risk (Net)</span>
+            </div>
+            <div class="legend-item" id="legendGhostItem">
+              <span class="swatch swatch-ghost"></span>
+              <span>Tanpa Biaya (Ghost)</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="canvas-stage" id="canvasStage">
+          <canvas id="simCanvas" aria-label="Grafik simulasi saldo akun"></canvas>
+          <div class="chart-tooltip" id="chartTooltip" role="status" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Projection Table -->
+      <section class="view-section" id="viewTable" role="tabpanel" hidden>
+        <div class="table-header">
+          <div>
+            <h2 class="chart-title">Tabel Proyeksi Bertahap</h2>
+            <span class="chart-meta" id="tableMeta">Menampilkan perkembangan saldo, risiko berjalan, dan estimasi potongan biaya</span>
+          </div>
+          <div class="table-actions">
+            <div class="segment-group" role="group" aria-label="Interval tabel">
+              <button type="button" class="seg-btn active" data-step="milestone">Ringkas</button>
+              <button type="button" class="seg-btn" data-step="all">Semua Trade</button>
+            </div>
+            <button type="button" class="export-btn" id="exportCsvBtn">Unduh CSV</button>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="projection-table">
+            <thead>
+              <tr>
+                <th>Trade #</th>
+                <th>Est. Win / Loss</th>
+                <th>Risiko Berjalan</th>
+                <th>Compounding (Net)</th>
+                <th>Compounding (Gross)</th>
+                <th>Fixed Risk (Net)</th>
+                <th>Gerusan Biaya</th>
+              </tr>
+            </thead>
+            <tbody id="projectionTbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <!-- Parameter Control Deck -->
+    <section class="control-deck" aria-label="Panel pengaturan parameter trading">
+      <div class="deck-header">
+        <div>
+          <h2 class="deck-title">Sesuaikan Parameter Trading</h2>
+          <p class="deck-subtitle">Geser slider atau ketik angka kustom langsung di kotak input.</p>
+        </div>
+
+        <div class="rr-presets" aria-label="Preset cepat Risk-to-Reward">
+          <span class="preset-label">Preset RR:</span>
+          <button type="button" class="preset-btn" data-rr="0.5">1:0.5</button>
+          <button type="button" class="preset-btn" data-rr="1">1:1</button>
+          <button type="button" class="preset-btn" data-rr="2">1:2</button>
+          <button type="button" class="preset-btn" data-rr="5">1:5</button>
+          <button type="button" class="preset-btn" data-rr="10">1:10</button>
+        </div>
+      </div>
+
+      <div class="controls-grid">
+        <!-- Initial Capital -->
+        <div class="control-item">
+          <div class="control-top">
+            <label for="inputInitial">Modal Awal</label>
+            <div class="num-input-wrap">
+              <span class="input-prefix">$</span>
+              <input type="number" id="inputInitial" min="1" max="100000" step="1" value="12" />
+            </div>
+          </div>
+          <div class="slider-wrap">
+            <input type="range" id="sliderInitial" min="5" max="1000" step="1" value="12" />
+            <div class="slider-bubble" id="bubbleInitial">$12</div>
+          </div>
+        </div>
+
+        <!-- Risk per Trade -->
+        <div class="control-item">
+          <div class="control-top">
+            <label for="inputRisk">Risiko per Trade</label>
+            <div class="num-input-wrap">
+              <input type="number" id="inputRisk" min="0.1" max="25" step="0.1" value="4" />
+              <span class="input-suffix">%</span>
+            </div>
+          </div>
+          <div class="slider-wrap">
+            <input type="range" id="sliderRisk" min="0.5" max="10" step="0.5" value="4" />
+            <div class="slider-bubble" id="bubbleRisk">4%</div>
+          </div>
+        </div>
+
+        <!-- Risk to Reward -->
+        <div class="control-item">
+          <div class="control-top">
+            <label for="inputRR">Risk-to-Reward (1:X)</label>
+            <div class="num-input-wrap">
+              <span class="input-prefix">1:</span>
+              <input type="number" id="inputRR" min="0.1" max="50" step="0.1" value="10" />
+            </div>
+          </div>
+          <div class="slider-wrap">
+            <input type="range" id="sliderRR" min="0.1" max="20" step="0.1" value="10" />
+            <div class="slider-bubble" id="bubbleRR">1:10</div>
+          </div>
+        </div>
+
+        <!-- Win Rate -->
+        <div class="control-item">
+          <div class="control-top">
+            <label for="inputWinrate">Win Rate</label>
+            <div class="num-input-wrap">
+              <input type="number" id="inputWinrate" min="1" max="99" step="1" value="25" />
+              <span class="input-suffix">%</span>
+            </div>
+          </div>
+          <div class="slider-wrap">
+            <input type="range" id="sliderWinrate" min="5" max="90" step="1" value="25" />
+            <div class="slider-bubble" id="bubbleWinrate">25%</div>
+          </div>
+        </div>
+
+        <!-- Total Trades -->
+        <div class="control-item">
+          <div class="control-top">
+            <label for="inputTrades">Total Trade</label>
+            <div class="num-input-wrap">
+              <input type="number" id="inputTrades" min="5" max="500" step="1" value="100" />
+            </div>
+          </div>
+          <div class="slider-wrap">
+            <input type="range" id="sliderTrades" min="10" max="200" step="5" value="100" />
+            <div class="slider-bubble" id="bubbleTrades">100</div>
+          </div>
+        </div>
+
+        <!-- Additional Commission / Fee -->
+        <div class="control-item">
+          <div class="control-top">
+            <label for="inputFee">Biaya / Komisi (% dari Modal)</label>
+            <div class="num-input-wrap">
+              <input type="number" id="inputFee" min="0" max="10" step="0.05" value="0.20" />
+              <span class="input-suffix">%</span>
+            </div>
+          </div>
+          <div class="slider-wrap">
+            <input type="range" id="sliderFee" min="0" max="3" step="0.05" value="0.20" />
+            <div class="slider-bubble" id="bubbleFee">0.20%</div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="hud-footer" id="dynamicFooter">
+        *Membandingkan pertumbuhan compounding terhadap fixed risk dengan asumsi distribusi menang/kalah merata.
+      </footer>
+    </section>
+  </div>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
