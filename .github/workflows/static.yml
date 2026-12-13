@@ -1,10 +1,9 @@
-# Simple workflow for deploying static content to GitHub Pages
+# Deploy the static site to GitHub Pages.
 name: Deploy static content to Pages
 
 on:
   push:
     branches: ["main"]
-
   workflow_dispatch:
 
 permissions:
@@ -23,16 +22,27 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: main
+      - name: Download source archive
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --location \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/zipball/$GITHUB_SHA" \
+            --output source.zip
+          mkdir source
+          unzip -q source.zip -d source
+          site_dir="$(find source -mindepth 1 -maxdepth 1 -type d -print -quit)/quant-trading-simulator-deploy"
+          test -f "$site_dir/index.html"
+          echo "site_dir=$site_dir" >> "$GITHUB_OUTPUT"
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: './quant-trading-simulator-deploy'
+          path: ${{ steps.source.outputs.site_dir }}
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
